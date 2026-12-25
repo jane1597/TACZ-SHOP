@@ -12,7 +12,8 @@ public class TaczShop {
  public TaczShop(){ ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON,ShopConfig.SPEC); ShopNetwork.register(); MinecraftForge.EVENT_BUS.register(this); }
  @SubscribeEvent public void onExperienceDrop(LivingExperienceDropEvent event){
   if(!(event.getEntity().level() instanceof net.minecraft.server.level.ServerLevel)) return;
-  ServerPlayer player=event.getAttackingPlayer(); if(player==null||!ShopConfig.KILL_REWARDS.get()) return;
+  net.minecraft.world.entity.player.Player attacker=event.getAttackingPlayer();
+  if(!(attacker instanceof ServerPlayer player)||!ShopConfig.KILL_REWARDS.get()) return;
   int xp=event.getDroppedExperience(); if(xp<=0)return;
   ShopEconomy.add(player,(long)xp*ShopConfig.POINTS_PER_XP.get()); ShopNetwork.sendBalance(player);
  }
