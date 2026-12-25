@@ -1,4 +1,5 @@
 package com.jane1597.taczshop;
+import com.jane1597.taczshop.client.ShopScreen;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.FriendlyByteBuf;
