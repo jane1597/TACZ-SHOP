@@ -118,13 +118,23 @@ public final class ShopItems {
             ResourceLocation ammoId = ammo.getAmmoId(stack);
             if (ammoId != null) id += " " + ammoId.toString().toLowerCase(Locale.ROOT);
         }
-        if (has(id, "incendiary", "dragon_breath", "dragon-breath", "explosive")) return 2.5;
-        if (has(id, "ap", "armor_piercing", "armor-piercing", "m993", "m995", "bp", "bs", "api")) return 1.9;
-        if (has(id, "flechette", "slug", "rip", "tac-x", "tac_x")) return 1.6;
-        if (has(id, "tracer", "m856", "m856a1")) return 1.25;
-        if (has(id, "hp", "hollow", "sp", "soft_point")) return 1.15;
-        if (has(id, "smoke")) return 1.8;
-        return 1.0;
+
+        // Larger rifle and anti-materiel calibers cost more than common pistol rounds.
+        double caliber = 1.0;
+        if (has(id, "50bmg", "50_bmg", "338lm", "338", "40mm")) caliber = 2.5;
+        else if (has(id, "308", "7.62x54", "762x54", "30_06", "30-06", "68x51", "6.8x51", "12g")) caliber = 1.5;
+        else if (has(id, "556x45", "5.56", "545x39", "5.45", "762x39", "7.62x39", "57x28", "5.7x28")) caliber = 1.2;
+        else if (has(id, "9mm", "9x19", "45acp", "45_acp", "22wmr", "22_wmr")) caliber = 0.8;
+        else if (has(id, "50ae", "357mag", "500mag", "45_70")) caliber = 1.35;
+
+        double special = 1.0;
+        if (has(id, "incendiary", "dragon_breath", "dragon-breath", "explosive")) special = 2.5;
+        else if (has(id, "ap", "armor_piercing", "armor-piercing", "m993", "m995", "bp", "bs", "api")) special = 1.9;
+        else if (has(id, "flechette", "slug", "rip", "tac-x", "tac_x")) special = 1.6;
+        else if (has(id, "tracer", "m856", "m856a1")) special = 1.25;
+        else if (has(id, "hp", "hollow", "sp", "soft_point")) special = 1.15;
+        else if (has(id, "smoke")) special = 1.8;
+        return caliber * special;
     }
 
     public static int sellPrice(ItemStack stack) {
