@@ -21,8 +21,14 @@ minecraft {
         server { args '--nogui' }
     }
 }
-repositories { mavenCentral() }
-dependencies { minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}" }
+repositories {
+    mavenCentral()
+    maven { url = "https://cursemaven.com"; content { includeGroup "curse.maven" } }
+}
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    compileOnly fg.deobf("curse.maven:timeless-and-classics-zero-1028108:10115732")
+}
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 processResources {
     def replaceProperties = [mod_id:mod_id, mod_name:mod_name, mod_version:mod_version, mod_authors:mod_authors, mod_description:mod_description]
