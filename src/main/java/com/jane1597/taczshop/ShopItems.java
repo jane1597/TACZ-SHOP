@@ -25,9 +25,9 @@ public final class ShopItems {
   Category category=category(item);
   double multiplier=switch(category){case GUNS->15.0;case AMMO->0.25;case ARMOR->8.0;case EQUIPMENT->5.0;case OTHER->2.0;};
   String path=ForgeRegistries.ITEMS.getKey(item)==null?"":ForgeRegistries.ITEMS.getKey(item).getPath().toLowerCase(Locale.ROOT);
-  if(item.getRarity()==Rarity.UNCOMMON)multiplier*=1.25;
-  else if(item.getRarity()==Rarity.RARE)multiplier*=1.75;
-  else if(item.getRarity()==Rarity.EPIC)multiplier*=2.5;
+  if(item.getRarity(new ItemStack(item))==Rarity.UNCOMMON)multiplier*=1.25;
+  else if(item.getRarity(new ItemStack(item))==Rarity.RARE)multiplier*=1.75;
+  else if(item.getRarity(new ItemStack(item))==Rarity.EPIC)multiplier*=2.5;
   if(category==Category.GUNS){
    if(has(path,"sniper","anti_materiel","railgun","minigun"))multiplier*=1.8;
    else if(has(path,"shotgun","rifle","assault"))multiplier*=1.3;
