@@ -18,9 +18,11 @@ public final class ShopNetwork {
   CHANNEL.registerMessage(id++,Buy.class,Buy::encode,Buy::decode,Buy::handle);
   CHANNEL.registerMessage(id++,Sell.class,Sell::encode,Sell::decode,Sell::handle);
   CHANNEL.registerMessage(id++,Balance.class,Balance::encode,Balance::decode,Balance::handle);
+  CHANNEL.registerMessage(id++,BalanceRequest.class,(m,b)->{},b->new BalanceRequest(),BalanceRequest::handle);
  }
  public static void buy(ResourceLocation item){CHANNEL.sendToServer(new Buy(item));}
  public static void sell(int slot){CHANNEL.sendToServer(new Sell(slot));}
+ public static void requestBalance(){CHANNEL.sendToServer(new BalanceRequest());}
  public static void sendBalance(ServerPlayer p){CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Balance(ShopEconomy.get(p)));}
  public static class Buy {
   final ResourceLocation item; Buy(ResourceLocation i){item=i;}
@@ -43,6 +45,9 @@ public final class ShopNetwork {
    int price=ShopItems.sellPrice(stack.getItem()); if(price<=0)return;
    int count=stack.getCount(); stack.shrink(count); ShopEconomy.add(p,(long)price*count); sendBalance(p);
   });ctx.setPacketHandled(true);}
+ }
+ public static class BalanceRequest {
+  static void handle(BalanceRequest m,Supplier<NetworkEvent.Context> c){NetworkEvent.Context ctx=c.get();ctx.enqueueWork(()->{ServerPlayer p=ctx.getSender();if(p!=null)sendBalance(p);});ctx.setPacketHandled(true);}
  }
  public static class Balance {
   final long points; Balance(long p){points=p;}
