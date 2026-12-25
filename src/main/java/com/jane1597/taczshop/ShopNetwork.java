@@ -37,7 +37,7 @@ public final class ShopNetwork {
             ctx.enqueueWork(() -> {
                 ServerPlayer p=ctx.getSender(); if(p==null)return;
                 ItemStack stack=ShopItems.createBuyStack(m.key);
-                if(stack.isEmpty() || stack.getItem().getRegistryName() == null) return;
+                if(stack.isEmpty()) return;
                 int price=ShopItems.buyPrice(stack, ShopItems.categoryOf(stack));
                 if(price<=0 || !ShopEconomy.spend(p, price)) return;
                 if(!p.getInventory().add(stack.copy())) p.drop(stack.copy(), false);
