@@ -8,13 +8,16 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public class ShopScreen extends Screen {
     private static long balance = 0;
     public static void setBalance(long value) { balance = value; }
     private enum Mode { BUY, SELL }
+    private enum SortMode { NAME, MOD }
     private Mode mode = Mode.BUY;
+    private SortMode sortMode = SortMode.NAME;
     private ShopItems.Category category = ShopItems.Category.GUNS;
     private List<ShopItems.Entry> buyItems = List.of();
     private List<Integer> sellSlots = List.of();
@@ -23,16 +26,28 @@ public class ShopScreen extends Screen {
     public ShopScreen() { super(Component.literal("Survivor Supply")); ShopNetwork.requestBalance(); }
     @Override protected void init() { left=(this.width-width)/2; top=(this.height-height)/2; refresh(); }
     private void refresh() {
-        if (mode == Mode.BUY) buyItems = ShopItems.entries(category);
-        else {
+        if (mode == Mode.BUY) {
+            buyItems = new ArrayList<>(ShopItems.entries(category));
+            buyItems = buyItems.stream().sorted(buyComparator()).toList();
+        } else {
             List<Integer> slots = new ArrayList<>();
             if (Minecraft.getInstance().player != null) {
                 var inv = Minecraft.getInstance().player.getInventory();
                 for (int i=0;i<inv.getContainerSize();i++) if (!inv.getItem(i).isEmpty()) slots.add(i);
+                slots.sort(Comparator.comparing((Integer slot) -> sortMode == SortMode.MOD
+                        ? ShopItems.modId(inv.getItem(slot)) : inv.getItem(slot).getHoverName().getString(), String.CASE_INSENSITIVE_ORDER));
+                if (sortMode == SortMode.MOD) slots.sort(Comparator.comparing((Integer slot) -> ShopItems.modId(inv.getItem(slot)), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(slot -> inv.getItem(slot).getHoverName().getString(), String.CASE_INSENSITIVE_ORDER));
             }
             sellSlots = slots;
         }
         scroll = 0;
+    }
+    private Comparator<ShopItems.Entry> buyComparator() {
+        if (sortMode == SortMode.MOD) return Comparator
+                .comparing((ShopItems.Entry e) -> ShopItems.modId(e.stack()), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(e -> e.stack().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER);
+        return Comparator.comparing(e -> e.stack().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER);
     }
     private String tabLabel(ShopItems.Category c) {
         return switch(c) { case GUNS->"GUNS"; case AMMO->"AMMO"; case ARMOR->"ARMOR"; case EQUIPMENT->"GEAR"; case OTHER->"OTHER"; };
@@ -47,6 +62,8 @@ public class ShopScreen extends Screen {
         g.fill(left+width/2+3,top+43,left+width-12,top+67,mode==Mode.SELL?0xFF527B9E:0xFF2A3947);
         g.drawCenteredString(font,"BUY ITEMS",left+width/4,top+51,0xFFFFFFFF);
         g.drawCenteredString(font,"SELL ITEMS",left+width*3/4,top+51,0xFFFFFFFF);
+        g.fill(left+width-112,top+76,left+width-12,top+97,0xFF344C60);
+        g.drawCenteredString(font,"SORT: "+sortMode.name(),left+width-62,top+82,0xFFFFFFFF);
         if(mode==Mode.BUY) {
             int x=left+12;
             for(ShopItems.Category c:ShopItems.Category.values()) {
@@ -55,7 +72,7 @@ public class ShopScreen extends Screen {
                 g.drawCenteredString(font,label,x+w/2,top+82,0xFFFFFFFF); x+=w+5;
             }
         } else {
-            g.drawString(font,"Sell items from your inventory for points. Vanilla items can be sold too.",left+16,top+82,0xFFB8C7D5);
+            g.drawString(font,"Sell inventory items for points. Vanilla items are sell-only.",left+16,top+82,0xFFB8C7D5);
         }
         int y=top+108, count=0, maxRows=6;
         if(mode==Mode.BUY) {
@@ -72,6 +89,8 @@ public class ShopScreen extends Screen {
                 g.drawCenteredString(font,"BUY",left+width-43,y+5,0xFFFFFFFF);
             }
             if(buyItems.isEmpty()) g.drawCenteredString(font,"No items found in this category",left+width/2,top+158,0xFFB8C7D5);
+            if(category==ShopItems.Category.AMMO) g.drawString(font,"Ammo price and quantity are per 10 rounds.",left+14,top+height-20,0xFFB8C7D5);
+            else g.drawString(font,"Choose an item and press BUY.",left+14,top+height-20,0xFFB8C7D5);
         } else {
             for(int i=scroll;i<sellSlots.size()&&count<maxRows;i++,count++,y+=25) {
                 int slot=sellSlots.get(i); ItemStack stack=Minecraft.getInstance().player.getInventory().getItem(slot);
@@ -87,8 +106,8 @@ public class ShopScreen extends Screen {
                 g.drawCenteredString(font,"SELL",left+width-43,y+5,0xFFFFFFFF);
             }
             if(sellSlots.isEmpty()) g.drawCenteredString(font,"Your inventory is empty",left+width/2,top+158,0xFFB8C7D5);
+            g.drawString(font,"Choose an item and press SELL.",left+14,top+height-20,0xFFB8C7D5);
         }
-        g.drawString(font,mode==Mode.BUY?"Choose an item and press BUY.":"Choose an item and press SELL.",left+14,top+height-20,0xFFB8C7D5);
         super.render(g,mx,my,partial);
     }
     @Override public boolean mouseClicked(double mx,double my,int button) {
@@ -96,6 +115,9 @@ public class ShopScreen extends Screen {
         if(my>=top+43&&my<=top+68) {
             Mode next=mx<left+width/2?Mode.BUY:Mode.SELL;
             if(next!=mode){mode=next;refresh();} return true;
+        }
+        if(my>=top+76&&my<=top+97&&mx>=left+width-112) {
+            sortMode=sortMode==SortMode.NAME?SortMode.MOD:SortMode.NAME; refresh(); return true;
         }
         if(mode==Mode.BUY&&my>=top+76&&my<=top+97) {
             int x=left+12;
