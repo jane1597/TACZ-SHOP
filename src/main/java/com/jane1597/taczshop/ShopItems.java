@@ -26,6 +26,13 @@ public final class ShopItems {
                 .sorted(Comparator.comparingInt(e -> e.getValue().getSort()))
                 .forEach(e -> add(result, "gun:" + e.getKey(), GunItemBuilder.create()
                     .setId(e.getKey()).setFireMode(e.getValue().getGunData().getFireModeSet().get(0)).build(), Category.GUNS));
+            // Superb Warfare uses its own registered GunItem hierarchy, not TaCZ's gun index.
+            for (Item item : ForgeRegistries.ITEMS.getValues()) {
+                ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+                if (id != null && isSuperbWarfareGun(item)) {
+                    add(result, "item:" + id, item.getDefaultInstance(), Category.GUNS);
+                }
+            }
         } else if (category == Category.AMMO) {
             TimelessAPI.getAllCommonAmmoIndex().stream()
                 .sorted(Comparator.comparingInt(e -> e.getValue().getSort()))
@@ -33,7 +40,7 @@ public final class ShopItems {
             // ZeroContact cartridge variants are real registered items, not entries in TaCZ's ammo index.
             for (Item item : ForgeRegistries.ITEMS.getValues()) {
                 ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
-                if (id != null && isZeroContactAmmo(item)) {
+                if (id != null && (isZeroContactAmmo(item) || isSuperbWarfareAmmo(item))) {
                     add(result, "item:" + id, item.getDefaultInstance(), Category.AMMO);
                 }
             }
@@ -46,7 +53,8 @@ public final class ShopItems {
             for (Item item : ForgeRegistries.ITEMS.getValues()) {
                 ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
                 if (id == null || id.getNamespace().equals("minecraft") || item == Items.AIR) continue;
-                if (item instanceof IGun || item instanceof IAmmo || item instanceof IAttachment || isZeroContactAmmo(item)) continue;
+                if (item instanceof IGun || item instanceof IAmmo || item instanceof IAttachment
+                        || isZeroContactAmmo(item) || isSuperbWarfareGun(item) || isSuperbWarfareAmmo(item)) continue;
                 Category found = registeredCategory(item);
                 if (found == category) add(result, "item:" + id, item.getDefaultInstance(), category);
             }
@@ -57,6 +65,39 @@ public final class ShopItems {
 
     private static boolean isZeroContactAmmo(Item item) {
         return item.getClass().getName().equals(ZERO_CONTACT_AMMO);
+    }
+
+    // Keep this integration optional: identify Superb Warfare items by registry namespace
+    // and class hierarchy so TaCZ Shop does not need to compile against Superb Warfare.
+    private static boolean isSuperbWarfareItem(Item item) {
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        return id != null && id.getNamespace().equals("superbwarfare");
+    }
+
+    private static boolean hasSuperbWarfareClass(Item item, String simpleName) {
+        for (Class<?> type = item.getClass(); type != null; type = type.getSuperclass()) {
+            if (type.getName().equals("com.atsuishio.superbwarfare.item.gun." + simpleName)
+                    || type.getSimpleName().equals(simpleName)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isSuperbWarfareGun(Item item) {
+        if (!isSuperbWarfareItem(item)) return false;
+        if (hasSuperbWarfareClass(item, "GunItem")) return true;
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        String path = id == null ? "" : id.getPath().toLowerCase(Locale.ROOT);
+        return has(path, "rifle", "pistol", "shotgun", "sniper", "machine_gun",
+                "submachine_gun", "launcher", "minigun", "revolver", "cannon");
+    }
+
+    private static boolean isSuperbWarfareAmmo(Item item) {
+        if (!isSuperbWarfareItem(item) || isSuperbWarfareGun(item)) return false;
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        String path = id == null ? "" : id.getPath().toLowerCase(Locale.ROOT);
+        String className = item.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+        return has(path, "ammo", "bullet", "cartridge", "shell", "rocket", "missile", "cannonball")
+                || has(className, "ammo", "bullet", "cartridge", "shell");
     }
 
     private static void add(List<Entry> list, String key, ItemStack stack, Category category) {
@@ -86,7 +127,9 @@ public final class ShopItems {
                 Item item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
                 if (item == null || id.getNamespace().equals("minecraft") || item == Items.AIR) return ItemStack.EMPTY;
                 ItemStack stack = item.getDefaultInstance();
-                if (isZeroContactAmmo(item)) stack.setCount(10);
+                if (isZeroContactAmmo(item) || isSuperbWarfareAmmo(item)) {
+                    stack.setCount(Math.min(10, stack.getMaxStackSize()));
+                }
                 return stack;
             }
         } catch (Throwable ignored) {}
@@ -147,8 +190,8 @@ public final class ShopItems {
     }
 
     public static Category categoryOf(ItemStack stack) {
-        if (stack.getItem() instanceof IGun) return Category.GUNS;
-        if (stack.getItem() instanceof IAmmo || isZeroContactAmmo(stack.getItem())) return Category.AMMO;
+        if (stack.getItem() instanceof IGun || isSuperbWarfareGun(stack.getItem())) return Category.GUNS;
+        if (stack.getItem() instanceof IAmmo || isZeroContactAmmo(stack.getItem()) || isSuperbWarfareAmmo(stack.getItem())) return Category.AMMO;
         if (stack.getItem() instanceof IAttachment) return Category.EQUIPMENT;
         return registeredCategory(stack.getItem());
     }
