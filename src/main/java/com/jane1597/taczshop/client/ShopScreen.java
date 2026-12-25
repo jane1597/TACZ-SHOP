@@ -18,7 +18,7 @@ public class ShopScreen extends Screen {
  private List<Item> items=List.of();
  private int scroll=0;
  private int left,top,width=310,height=220;
- public ShopScreen(){super(Component.literal("Survivor Supply"));}
+ public ShopScreen(){super(Component.literal("Survivor Supply"));ShopNetwork.requestBalance();}
  @Override protected void init(){left=(this.width-width)/2;top=(this.height-height)/2;refresh();}
  private void refresh(){
   List<Item> found=new ArrayList<>();
