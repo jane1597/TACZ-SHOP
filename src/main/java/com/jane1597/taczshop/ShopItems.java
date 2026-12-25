@@ -16,6 +16,7 @@ import java.util.*;
 public final class ShopItems {
     public enum Category { GUNS, AMMO, ARMOR, EQUIPMENT, OTHER }
     public record Entry(String key, ItemStack stack, Category category, int price) {}
+    private static final String ZERO_CONTACT_AMMO = "net.zerocontact.item.ammo.GenerateAmmo";
     private ShopItems() {}
 
     public static List<Entry> entries(Category category) {
@@ -29,6 +30,13 @@ public final class ShopItems {
             TimelessAPI.getAllCommonAmmoIndex().stream()
                 .sorted(Comparator.comparingInt(e -> e.getValue().getSort()))
                 .forEach(e -> add(result, "ammo:" + e.getKey(), AmmoItemBuilder.create().setId(e.getKey()).build(), Category.AMMO));
+            // ZeroContact cartridge variants are real registered items, not entries in TaCZ's ammo index.
+            for (Item item : ForgeRegistries.ITEMS.getValues()) {
+                ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+                if (id != null && isZeroContactAmmo(item)) {
+                    add(result, "item:" + id, item.getDefaultInstance(), Category.AMMO);
+                }
+            }
         } else if (category == Category.EQUIPMENT) {
             TimelessAPI.getAllCommonAttachmentIndex().stream()
                 .sorted(Comparator.comparing(e -> e.getKey().toString()))
@@ -38,13 +46,17 @@ public final class ShopItems {
             for (Item item : ForgeRegistries.ITEMS.getValues()) {
                 ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
                 if (id == null || id.getNamespace().equals("minecraft") || item == Items.AIR) continue;
-                if (item instanceof IGun || item instanceof IAmmo || item instanceof IAttachment) continue;
+                if (item instanceof IGun || item instanceof IAmmo || item instanceof IAttachment || isZeroContactAmmo(item)) continue;
                 Category found = registeredCategory(item);
                 if (found == category) add(result, "item:" + id, item.getDefaultInstance(), category);
             }
         }
         result.sort(Comparator.comparingInt(Entry::price).thenComparing(e -> e.stack().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER));
         return result;
+    }
+
+    private static boolean isZeroContactAmmo(Item item) {
+        return item.getClass().getName().equals(ZERO_CONTACT_AMMO);
     }
 
     private static void add(List<Entry> list, String key, ItemStack stack, Category category) {
@@ -62,7 +74,7 @@ public final class ShopItems {
             if (key.startsWith("ammo:")) {
                 ResourceLocation id = ResourceLocation.tryParse(key.substring(5));
                 if (id == null || TimelessAPI.getCommonAmmoIndex(id).isEmpty()) return ItemStack.EMPTY;
-                return AmmoItemBuilder.create().setId(id).build();
+                return AmmoItemBuilder.create().setId(id).setCount(10).build();
             }
             if (key.startsWith("attachment:")) {
                 ResourceLocation id = ResourceLocation.tryParse(key.substring(11));
@@ -73,17 +85,20 @@ public final class ShopItems {
                 ResourceLocation id = ResourceLocation.tryParse(key.substring(5));
                 Item item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
                 if (item == null || id.getNamespace().equals("minecraft") || item == Items.AIR) return ItemStack.EMPTY;
-                return item.getDefaultInstance();
+                ItemStack stack = item.getDefaultInstance();
+                if (isZeroContactAmmo(item)) stack.setCount(10);
+                return stack;
             }
         } catch (Throwable ignored) {}
         return ItemStack.EMPTY;
     }
 
+    // Ammo prices are for a 10-round purchase. Special cartridges cost more than standard ball ammo.
     public static int buyPrice(ItemStack stack, Category category) {
         int base = Math.max(1, ShopConfig.DEFAULT_BUY_PRICE.get());
         double factor = switch (category) {
             case GUNS -> 18.0;
-            case AMMO -> 0.65;
+            case AMMO -> 0.65 * ammoPriceMultiplier(stack);
             case ARMOR -> 9.0;
             case EQUIPMENT -> 5.0;
             case OTHER -> 3.0;
@@ -95,26 +110,49 @@ public final class ShopItems {
         return (int)Math.max(1, Math.min(Integer.MAX_VALUE, Math.round(base * factor)));
     }
 
+    private static double ammoPriceMultiplier(ItemStack stack) {
+        String id = "";
+        ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (itemId != null) id = itemId.toString().toLowerCase(Locale.ROOT);
+        if (stack.getItem() instanceof IAmmo ammo) {
+            ResourceLocation ammoId = ammo.getAmmoId(stack);
+            if (ammoId != null) id += " " + ammoId.toString().toLowerCase(Locale.ROOT);
+        }
+        if (has(id, "incendiary", "dragon_breath", "dragon-breath", "explosive")) return 2.5;
+        if (has(id, "ap", "armor_piercing", "armor-piercing", "m993", "m995", "bp", "bs", "api")) return 1.9;
+        if (has(id, "flechette", "slug", "rip", "tac-x", "tac_x")) return 1.6;
+        if (has(id, "tracer", "m856", "m856a1")) return 1.25;
+        if (has(id, "hp", "hollow", "sp", "soft_point")) return 1.15;
+        if (has(id, "smoke")) return 1.8;
+        return 1.0;
+    }
+
     public static int sellPrice(ItemStack stack) {
         if (stack.isEmpty()) return 0;
         Category category = categoryOf(stack);
         int buy = buyPrice(stack, category);
+        if (category == Category.AMMO) buy = Math.max(1, buy / 10);
         int percent = Math.max(0, ShopConfig.DEFAULT_SELL_PRICE.get());
-        return (int)Math.max(1, (long)buy * percent / 100L);
+        return (int)((long)buy * percent / 100L);
     }
 
     public static Category categoryOf(ItemStack stack) {
         if (stack.getItem() instanceof IGun) return Category.GUNS;
-        if (stack.getItem() instanceof IAmmo) return Category.AMMO;
+        if (stack.getItem() instanceof IAmmo || isZeroContactAmmo(stack.getItem())) return Category.AMMO;
         if (stack.getItem() instanceof IAttachment) return Category.EQUIPMENT;
         return registeredCategory(stack.getItem());
+    }
+
+    public static String modId(ItemStack stack) {
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        return id == null ? "unknown" : id.getNamespace();
     }
 
     private static Category registeredCategory(Item item) {
         if (item instanceof ArmorItem || item instanceof ShieldItem) return Category.ARMOR;
         ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
         String p = id == null ? "" : id.getPath().toLowerCase(Locale.ROOT);
-        if (has(p, "scope", "sight", "grip", "suppressor", "attachment", "holster", "vest", "helmet", "backpack", "equipment", "magazine")) return Category.EQUIPMENT;
+        if (has(p, "scope", "sight", "grip", "suppressor", "attachment", "holster", "vest", "helmet", "backpack", "equipment", "magazine", "plate", "rig", "uniform", "mask", "nvg", "headset", "repair_kit")) return Category.EQUIPMENT;
         return Category.OTHER;
     }
     private static boolean has(String s, String... words) {
